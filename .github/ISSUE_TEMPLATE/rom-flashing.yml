@@ -1,0 +1,95 @@
+name: ROM flashing failure
+description: Report a ROM transfer or recovery installation problem
+title: "[ROM Flash] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Share only the information needed to diagnose the failure. Before posting,
+        redact serial numbers, IMEI, account details, authentication tokens, and
+        other personal or identifying information from logs and screenshots. Do
+        not attach a full recovery log; include only the relevant excerpt.
+
+  - type: input
+    id: miasst-version
+    attributes:
+      label: MiAssistantTool version
+      description: Include the version of miasst you ran.
+      placeholder: "e.g. 1.5.1"
+    validations:
+      required: true
+
+  - type: input
+    id: install-method
+    attributes:
+      label: Installation method
+      description: For example, pip, source checkout, Termux install script, or another method.
+      placeholder: "e.g. pip"
+    validations:
+      required: true
+
+  - type: textarea
+    id: host-environment
+    attributes:
+      label: Computer environment
+      description: OS and version, Python version, and USB backend if known (for example PyUSB/libusb, bundled libusb_package, or Termux termux-usb).
+      placeholder: "OS/version:\nPython version:\nUSB backend:"
+    validations:
+      required: true
+
+  - type: textarea
+    id: device-info
+    attributes:
+      label: Device and current software
+      description: Phone model, codename, region, current build, and Recovery version. Write "unknown" for anything you cannot find; do not include serial numbers.
+      placeholder: "Model:\nCodename:\nRegion:\nCurrent build:\nRecovery version:"
+    validations:
+      required: true
+
+  - type: input
+    id: selected-rom
+    attributes:
+      label: Selected ROM package
+      description: Give the exact package filename/name and source, if known. Do not include private download links or credentials.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: failure-stage
+    attributes:
+      label: Where did it fail?
+      options:
+        - Device detection or USB permission
+        - Reading device information
+        - Before ROM transfer started
+        - During ROM transfer
+        - After transfer, during Recovery installation
+        - After installation or reboot
+        - Other or not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: failure-details
+    attributes:
+      label: Exact error and what happened
+      description: Include the precise miasst message, Recovery screen message, and whether transfer reached 100%, if applicable.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List the steps that led to the failure and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: recovery-log
+    attributes:
+      label: Relevant Recovery log excerpt
+      description: Paste a short excerpt around the failure, if available. Redact serial numbers, IMEI, account details, tokens, and personal information. Enter "unavailable" if you do not have a log.
+      render: text
+    validations:
+      required: false
