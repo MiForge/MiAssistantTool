@@ -1,3 +1,4 @@
+import atexit
 import ctypes
 import json
 import platform
@@ -11,6 +12,8 @@ import usb.util
 import usb.backend.libusb1
 import struct
 import os
+import shutil
+import subprocess
 import sys
 import time
 import hashlib
@@ -41,6 +44,7 @@ ADB_MAX_DATA = 1024 * 1024
 ADB_SIDELOAD_CHUNK_SIZE = 1024 * 64
 LIBUSB_OPTION_NO_DEVICE_DISCOVERY = 2
 USB_TIMEOUT_MS = 10000
+LIBUSB_ERROR_ACCESS = -3
 LIBUSB_ERROR_NO_DEVICE = -4
 LIBUSB_ERROR_NOT_FOUND = -5
 LIBUSB_ERROR_TIMEOUT = -7
@@ -49,6 +53,9 @@ SIDELOAD_IDLE_LIMIT = 900
 MAX_CONSECUTIVE_WRITE_ERRORS = 20
 HTTP_TIMEOUT = (10, 30)
 SYNC_IDLE_LIMIT = 30
+HANDSHAKE_TIMEOUT = 30
+# bigota.d.miui.com returns 403 for many full ROMs; cdnorg serves the same paths.
+ROM_DOWNLOAD_HOST = "cdnorg.d.miui.com"
 SYNC_MAX_PATH = 1024
 
 _banner = {}
@@ -207,7 +214,7 @@ def connect_normal():
                     pass
                 dev.set_configuration(cfg.bConfigurationValue)
                 usb.util.claim_interface(dev, intf.bInterfaceNumber)
-                return {"kind": "pyusb", "out_ep": out_ep, "in_ep": in_ep}
+                return {"kind": "pyusb", "out_ep": out_ep, "in_ep": in_ep, "interface": intf.bInterfaceNumber}
     return None
 
 
@@ -220,8 +227,53 @@ def is_nonroot_termux():
     )
 
 
+def _is_access_error(error):
+    return getattr(error, "backend_error_code", None) == LIBUSB_ERROR_ACCESS or getattr(error, "errno", None) == 13
+
+
+def _stop_adb_server():
+    """Stop a running ADB server, which holds the USB device exclusively on Windows."""
+    adb = shutil.which("adb")
+    try:
+        if adb:
+            subprocess.run([adb, "kill-server"], capture_output=True, timeout=10)
+        elif platform.system() == "Windows":
+            subprocess.run(["taskkill", "/IM", "adb.exe", "/F"], capture_output=True, timeout=10)
+        else:
+            return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    time.sleep(1)
+    return True
+
+
+ACCESS_DENIED_HELP = (
+    "\n\nAccess denied while opening the device.\n"
+    "Another program is probably using it, or the driver is not libusb-compatible.\n"
+    "  - Close adb (run: adb kill-server), Mi Flash, Mi PC Suite and phone manager apps\n"
+    "  - On Windows, install the WinUSB driver for the device with Zadig (https://zadig.akeo.ie)\n"
+    "  - On Linux, run with sudo or check the udev rules\n\n"
+)
+
+
 def connect():
-    transport = connect_termux_nonroot() if is_nonroot_termux() else connect_normal()
+    if is_nonroot_termux():
+        transport = connect_termux_nonroot()
+    else:
+        try:
+            transport = connect_normal()
+        except usb.core.USBError as e:
+            if not _is_access_error(e):
+                raise
+            print("Access denied opening device, stopping adb server and retrying...")
+            if not _stop_adb_server():
+                sys.exit(ACCESS_DENIED_HELP)
+            try:
+                transport = connect_normal()
+            except usb.core.USBError as e2:
+                if _is_access_error(e2):
+                    sys.exit(ACCESS_DENIED_HELP)
+                raise
     if not transport:
         sys.exit("\n\ndevice is not connected, or not in mi assistant mode\n\n")
     return transport
@@ -462,24 +514,51 @@ def start_sideload(transport, file_path, validate):
     return final_message
 
 
+def _debug(message):
+    if os.environ.get("MIASST_DEBUG"):
+        print(f"[debug] {message}", file=sys.stderr)
+
+
+def _release_transport(transport):
+    """Release the USB interface on exit so the next run starts from a clean state."""
+    if transport.get("kind") != "pyusb":
+        return
+    try:
+        dev = transport["out_ep"].device
+        intf = transport.get("interface")
+        if intf is not None:
+            usb.util.release_interface(dev, intf)
+        usb.util.dispose_resources(dev)
+    except Exception:
+        pass
+
+
 def get_transport():
     global _transport, ADB_SIDELOAD_CHUNK_SIZE
     if _transport is not None:
         return _transport
     try:
         transport = connect()
+        atexit.register(_release_transport, transport)
+        # A previous run may have left the device's adb session open with unread
+        # packets queued. Skip stale packets and resend CNXN on timeouts until the
+        # device answers with a fresh sideload banner.
         send_packet(transport, ADB_CNXN, ADB_VERSION, ADB_MAX_DATA, b"host::\x00")
-        for _ in range(10):
+        deadline = time.monotonic() + HANDSHAKE_TIMEOUT
+        while True:
+            if time.monotonic() > deadline:
+                sys.exit("device did not send a valid sideload banner. Unplug and replug the cable, then try again.")
             try:
-                _, _, maxdata, data = read_packet(transport)
-            except DeviceDisconnected:
-                raise
+                cmd, _, maxdata, data = read_packet(transport)
             except DeviceTimeout:
+                send_packet(transport, ADB_CNXN, ADB_VERSION, ADB_MAX_DATA, b"host::\x00")
                 continue
-            if data.startswith(b"sideload::"):
+            except DeviceIOError as e:
+                _debug(f"handshake: ignoring bad packet ({e})")
+                continue
+            _debug(f"handshake: cmd={cmd.to_bytes(4, 'little')!r} data={data!r}")
+            if cmd == ADB_CNXN and data.startswith(b"sideload::"):
                 break
-        else:
-            sys.exit("device did not send a valid sideload banner")
     except DeviceDisconnected:
         sys.exit("\n\nError: the device was disconnected.\n\n")
     except DeviceTimeout:
@@ -488,7 +567,11 @@ def get_transport():
         sys.exit(f"\n\nError: could not talk to the device ({e}).\n\n")
     ADB_SIDELOAD_CHUNK_SIZE = maxdata
     props = data.decode(errors="ignore").rstrip("\x00").partition("::")[2]
-    _banner.update(dict(i.split("=", 1) for i in props.split(";") if "=" in i))
+    for item in props.split(";"):
+        key, sep, value = item.partition("=")
+        if sep and key.strip():
+            _banner[key.strip()] = value.strip()
+    _debug(f"banner: {props!r}")
     _transport = transport
     return _transport
 
@@ -683,7 +766,7 @@ def check_rom(checkv=None):
     for v in checkv.values():
         pkg = _validate_request(info, v["md5"]).get("PkgRom", {})
         if "Validate" in pkg:
-            valid.append((pkg["md5"], f"https://bigota.d.miui.com/{pkg['version']}/{pkg['filename']}"))
+            valid.append((pkg["md5"], f"https://{ROM_DOWNLOAD_HOST}/{pkg['version']}/{pkg['filename']}"))
     if valid:
         print("\nROMs that can be flashed on this device:")
         for md5v, link in valid:
