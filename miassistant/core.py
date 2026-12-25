@@ -54,8 +54,6 @@ MAX_CONSECUTIVE_WRITE_ERRORS = 20
 HTTP_TIMEOUT = (10, 30)
 SYNC_IDLE_LIMIT = 30
 HANDSHAKE_TIMEOUT = 30
-# bigota.d.miui.com returns 403 for many full ROMs; cdnorg serves the same paths.
-ROM_DOWNLOAD_HOST = "cdnorg.d.miui.com"
 SYNC_MAX_PATH = 1024
 
 _banner = {}
@@ -703,7 +701,7 @@ def extract_validate(data):
                 md5 = obj.get('md5')
                 if md5 not in seen:
                     seen.add(md5)
-                    result[parent] = {'md5': obj.get('md5'), 'Validate': obj['Validate'], 'Erase': obj.get('Erase')}
+                    result[parent] = {'md5': obj.get('md5'), 'Validate': obj['Validate'], 'Erase': obj.get('Erase'), 'filename': obj.get('filename'), 'mirrors': data.get('MirrorList', [])}
             for k, v in obj.items():
                 walk(v, k)
         elif isinstance(obj, list):
@@ -762,15 +760,21 @@ def check_rom(checkv=None):
     info = get_info()
     if checkv is None:
         checkv = extract_validate(_validate_request(info, ""))
-    valid = []
+    valid = {}
     for v in checkv.values():
         pkg = _validate_request(info, v["md5"]).get("PkgRom", {})
         if "Validate" in pkg:
-            valid.append((pkg["md5"], f"https://{ROM_DOWNLOAD_HOST}/{pkg['version']}/{pkg['filename']}"))
+            filename = v.get("filename") or pkg["filename"]
+            hosts = [host for host in v.get("mirrors", []) if host.startswith("https://")] or v.get("mirrors", [])
+            if hosts:
+                valid[pkg["md5"]] = [f"{host}/{pkg['version']}/{filename}" for host in hosts]
     if valid:
         print("\nROMs that can be flashed on this device:")
-        for md5v, link in valid:
-            print(f"\nmd5: {md5v}\ndownload_url: {link}\n")
+        for md5v, links in valid.items():
+            print(f"\nmd5: {md5v}")
+            for i, link in enumerate(links):
+                print(f"{'download_url' if i == 0 else 'mirror_url'}: {link}")
+            print()
     else:
         print("\nNo ROM can be installed on this device !.")
 
