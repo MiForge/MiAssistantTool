@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+- Fixed Windows crash when adb held the device, and sideload banner error on repeated runs #33
+- Fixed ROM download links returning 403 Forbidden
+
 ## 1.5.1
 - Use the device's maximum block size when transferring the ROM
 - improvements
