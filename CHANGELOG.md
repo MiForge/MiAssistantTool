@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.3
+- Fixed "No ROM can be installed on this device!" / "The server did not return a flashable package for this file", details in #34
+
 ## 1.5.2
 - Fixed Windows crash when adb held the device, and sideload banner error on repeated runs #33
 - Fixed ROM download links returning 403 Forbidden
