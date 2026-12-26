@@ -609,8 +609,16 @@ def _validate_request(info, md5):
     key = b"miuiotavalided11"
     iv = b"0102030405060708"
 
+    m = re.search(r"\.([A-Z]{7})(?:\.|$)", info["version"])
+    if m:
+        codebase = str(ord(m.group(1)[0]) - ord("M") + 6)
+    else:
+        codebase = info["codebase"]
+    if codebase != info["codebase"]:
+        print(f"Warning: your device reports Android {info['codebase']}\nbut it is actually Android {codebase}.\nThis is a bug in the device software")
+
     payload = {
-        "d": info["device"], "v": info["version"], "c": info["codebase"], "b": info["branch"],
+        "d": info["device"], "v": info["version"], "c": codebase, "b": info["branch"],
         "sn": info["sn"], "l": "en-US", "f": "1",
         "options": {"zone": int(info["romzone"])},
         "pkg": md5,
