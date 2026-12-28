@@ -1,5 +1,6 @@
 import atexit
 import ctypes
+import errno
 import json
 import platform
 import base64
@@ -210,7 +211,12 @@ def connect_normal():
                         dev.detach_kernel_driver(intf.bInterfaceNumber)
                 except (NotImplementedError, usb.core.USBError):
                     pass
-                dev.set_configuration(cfg.bConfigurationValue)
+                try:
+                    dev.set_configuration(cfg.bConfigurationValue)
+                except usb.core.USBError as e:
+                    # Another interface can prevent resetting an already active configuration.
+                    if e.errno != errno.EBUSY or dev.get_active_configuration().bConfigurationValue != cfg.bConfigurationValue:
+                        raise
                 usb.util.claim_interface(dev, intf.bInterfaceNumber)
                 return {"kind": "pyusb", "out_ep": out_ep, "in_ep": in_ep, "interface": intf.bInterfaceNumber}
     return None
