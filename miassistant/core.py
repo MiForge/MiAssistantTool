@@ -1022,7 +1022,12 @@ def sync_pull_v2():
             raise
 
 
+def exit():
+    sys.exit(0)
+
+
 ACTION_HANDLERS = {
+    0: ("Exit", exit),
     1: ("Read Info", read_info),
     2: ("Flash Official Recovery ROM", flash_rom),
     3: ("ROMs That Can Be Flashed", check_rom),

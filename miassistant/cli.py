@@ -225,16 +225,22 @@ def main():
         deps.ensure_libusb()
         choice = resolve_choice(core)
 
-        if core.is_nonroot_termux() and not running_in_termux_usb_callback():
-            relaunch_via_termux_usb(choice)
-            return
+        while True:
+            _, handler = core.ACTION_HANDLERS[choice]
+            if handler is core.exit:
+                return handler()
+            
+            if core.is_nonroot_termux() and not running_in_termux_usb_callback():
+                relaunch_via_termux_usb(choice)
+                return
 
-        _, handler = core.ACTION_HANDLERS[choice]
-        set_wake_lock(True)
-        try:
-            handler()
-        finally:
-            set_wake_lock(False)
+            set_wake_lock(True)
+            try:
+                handler()
+            finally:
+                set_wake_lock(False)
+
+            choice = prompt_choice(core)
 
     except KeyboardInterrupt:
         sys.stderr.write("\nInterrupted.\n")
