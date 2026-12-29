@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.6.1
-- Fixed flashing and Pull File progress filling the Termux screen instead of updating on one line
+- Fixed flashing and Pull File progress filling the screen instead of updating on one line #39
 
 ## 1.6.0
 - Added optional Xiaomi account login so accepted Beta testers can check and flash Beta ROMs (#37)
