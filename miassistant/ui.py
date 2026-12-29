@@ -54,6 +54,36 @@ def fail(text):
     raise SystemExit(1)
 
 
+def progress(step, label, percent, final=False):
+    file = console._get().file
+    text = f"▌ Step {step}  {label}  {percent}%"
+    if getattr(file, "isatty", lambda: False)():
+        text = (
+            f"\r\x1b[2K\x1b[1;38;5;208m▌\x1b[0m "
+            f"\x1b[2mStep {step}\x1b[0m  {label}  "
+            f"\x1b[1;37m{percent}%\x1b[0m"
+        )
+    else:
+        text = f"\r{text}"
+    if final:
+        text += "\n"
+    file.write(text)
+    file.flush()
+
+
+def received_progress(megabytes):
+    file = console._get().file
+    if getattr(file, "isatty", lambda: False)():
+        text = (
+            f"\r\x1b[2K \x1b[2mReceived\x1b[0m "
+            f"\x1b[1;37m{megabytes:.2f} MB\x1b[0m"
+        )
+    else:
+        text = f"\r Received {megabytes:.2f} MB"
+    file.write(text)
+    file.flush()
+
+
 def field(label, value, width=18):
     console.print(f" [{DIM}]{escape(str(label)):<{width}}[/] [{WHITE}]{escape(str(value))}[/]")
 

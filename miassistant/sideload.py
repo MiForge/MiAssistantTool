@@ -6,7 +6,7 @@ import time
 from rich.markup import escape
 
 from miassistant.adb import ADB_CLSE, ADB_OKAY, ADB_OPEN, ADB_WRTE, read_packet, send_packet
-from miassistant.ui import DIM, ORANGE, WHITE, console, fail, heading, success
+from miassistant.ui import console, fail, heading, progress, success
 from miassistant.usb_device import DeviceDisconnected, DeviceIOError, DeviceTimeout, DeviceWriteError
 
 
@@ -116,34 +116,23 @@ def start_sideload(transport, file_path, validate):
                 pct = int(len(pass1) * 100 / total_blocks)
                 if pct != last_pct:
                     last_pct = pct
-                    console.print(
-                        f"\r[{ORANGE}]▌[/] [{DIM}]Step 1/2[/]  Transferring  [{WHITE}]{pct}%[/]",
-                        end="",
-                    )
+                    progress("1/2", "Transferring", pct, final=pct == 100)
                 if len(pass1) >= total_blocks:
                     phase = 2
                     last_pct = 0
-                    console.print(
-                        f"\n[{ORANGE}]▌[/] [{DIM}]Step 2/2[/]  Installing  [{WHITE}]0%[/]",
-                        end="",
-                    )
+                    progress("2/2", "Installing", 0)
             else:
                 pct = min(99, int(len(pass2) * 100 / total_blocks))
                 if pct >= 99:
                     near_end = True
                 if pct != last_pct:
                     last_pct = pct
-                    console.print(
-                        f"\r[{ORANGE}]▌[/] [{DIM}]Step 2/2[/]  Installing  [{WHITE}]{pct}%[/]",
-                        end="",
-                    )
+                    progress("2/2", "Installing", pct)
 
     if "complete" in final_message.lower():
         step = "2/2" if phase == 2 else "1/2"
         label = "Installing" if phase == 2 else "Transferring"
-        console.print(
-            f"\r[{ORANGE}]▌[/] [{DIM}]Step {step}[/]  {label}  [{WHITE}]100%[/]"
-        )
+        progress(step, label, 100, final=True)
 
     if final_message:
         heading("Installation Result")

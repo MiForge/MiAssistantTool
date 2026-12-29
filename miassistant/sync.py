@@ -7,7 +7,7 @@ from miassistant.adb import ADB_CLSE, ADB_MAX_DATA, ADB_OKAY, ADB_OPEN, ADB_WRTE
 from rich.markup import escape
 
 from miassistant.adb import get_transport, read_packet, send_packet
-from miassistant.ui import DIM, WHITE, console, error, field, heading, message, prompt, success
+from miassistant.ui import DIM, WHITE, console, error, field, heading, message, prompt, received_progress, success
 from miassistant.usb_device import DeviceDisconnected, DeviceIOError, DeviceTimeout, DeviceWriteError
 
 SYNC_IDLE_LIMIT = 30
@@ -210,10 +210,7 @@ def sync_pull_v2():
                 del buf[:need]
                 total += need - 8
                 last_activity = time.monotonic()
-                console.print(
-                    f"\r [{DIM}]Received[/] [{WHITE}]{total / 1024 / 1024:.2f} MB[/]",
-                    end="",
-                )
+                received_progress(total / 1024 / 1024)
 
         os.replace(tmp_path, local)
         success(f"Done. Saved {total} bytes to {local}")
