@@ -6,7 +6,7 @@ import time
 from rich.markup import escape
 
 from miassistant.adb import ADB_CLSE, ADB_OKAY, ADB_OPEN, ADB_WRTE, read_packet, send_packet
-from miassistant.ui import console, fail, heading, progress, success
+from miassistant.ui import console, fail, heading, progress
 from miassistant.usb_device import DeviceDisconnected, DeviceIOError, DeviceTimeout, DeviceWriteError
 
 
@@ -57,7 +57,13 @@ def start_sideload(transport, file_path, validate):
             except (DeviceTimeout, DeviceWriteError):
                 idle = time.monotonic() - last_activity
                 if idle > SIDELOAD_IDLE_LIMIT:
-                    fail(f"No response from the device for {int(idle)} seconds. Aborting.")
+                    phase_name = "installation" if phase == 2 else "transfer"
+                    progress_pct = max(last_pct, 0)
+                    fail(
+                        f"No response from the device for {int(idle)} seconds during {phase_name} "
+                        f"({progress_pct}% host progress). Flash completion was not confirmed; "
+                        "check the phone screen."
+                    )
                 time.sleep(0.1)
                 continue
             io_errors = 0
@@ -129,7 +135,11 @@ def start_sideload(transport, file_path, validate):
                     last_pct = pct
                     progress("2/2", "Installing", pct)
 
-    if "complete" in final_message.lower():
+    if "installation complete" not in final_message.lower():
+        result = final_message.strip() or "the device returned no completion status"
+        fail(f"Flash did not complete successfully: {result}")
+
+    if "installation complete" in final_message.lower():
         step = "2/2" if phase == 2 else "1/2"
         label = "Installing" if phase == 2 else "Transferring"
         progress(step, label, 100, final=True)
@@ -137,6 +147,4 @@ def start_sideload(transport, file_path, validate):
     if final_message:
         heading("Installation Result")
         console.print(f" {escape(final_message.strip())}", soft_wrap=True)
-    else:
-        success("Flashing finished.")
     return final_message
