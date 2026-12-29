@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+- Added optional Xiaomi account login so accepted Beta testers can check and flash Beta ROMs (#37)
+- Flashing no longer calculates SHA1 or decrypts Validate locally, so it starts sooner (#37)
+- Fixed device-in-use failures when an ADB server held the USB device; the tool now stops the local ADB server and retries automatically (#37)
+- Improvements (#37)
+- Fixed Errno 16 when the requested USB configuration was already active (#35)
+- The menu now returns after each action and includes Exit (#36)
+
 ## 1.5.3
 - Fixed "No ROM can be installed on this device!" / "The server did not return a flashable package for this file", details in #34
 

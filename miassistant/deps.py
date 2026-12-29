@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 import usb.backend.libusb1
 
-from miassistant import core
+from miassistant import usb_device
+from miassistant.ui import error, fail, message
 
 _MARKER = os.path.expanduser("~/.miasst_deps_ok")
 
@@ -29,7 +30,7 @@ UDEV_RULES = (
 def _run(cmd):
     if not shutil.which(cmd[0]):
         return False
-    print(f"Installing missing dependency: {' '.join(cmd)}")
+    message(f"Installing missing dependency: {' '.join(cmd)}")
     subprocess.run(cmd)
     return True
 
@@ -48,24 +49,23 @@ def check_termux():
         text=True,
     )
     if "package:com.termux.api" not in result.stdout:
-        print("\n✗ com.termux.api is not installed!\n")
-        raise SystemExit(1)
+        fail("com.termux.api is not installed.")
 
 def _ensure_windows():
-    if core._BACKEND is not None:
+    if usb_device.BACKEND is not None:
         return True
 
-    print("libusb backend unavailable, attempting to reinstall libusb_package...")
+    message("libusb backend unavailable, attempting to reinstall libusb_package...")
     subprocess.run([sys.executable, "-m", "pip", "install", "--force-reinstall", "-q", "libusb_package"])
 
     try:
         import libusb_package
-        core._BACKEND = usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
+        usb_device.BACKEND = usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
     except ImportError:
-        core._BACKEND = None
+        usb_device.BACKEND = None
 
-    if core._BACKEND is None:
-        print("Still unavailable. Try manually: pip install --force-reinstall libusb_package, then restart miasst.")
+    if usb_device.BACKEND is None:
+        error("Still unavailable. Try manually: pip install --force-reinstall libusb_package, then restart miasst.")
         return False
     return True
 
@@ -78,13 +78,13 @@ def _ensure_termux():
     if not os.path.exists(lib_path):
         _run(["pkg", "install", "-y", "libusb"])
         if not os.path.exists(lib_path):
-            print("Could not install libusb. Try manually: pkg install libusb")
+            error("Could not install libusb. Try manually: pkg install libusb")
             ok = False
 
-    if core.is_nonroot_termux() and not shutil.which("termux-usb"):
+    if usb_device.is_nonroot_termux() and not shutil.which("termux-usb"):
         _run(["pkg", "install", "-y", "termux-api"])
         if not shutil.which("termux-usb"):
-            print("Could not install termux-api. Try manually: pkg install termux-api")
+            error("Could not install termux-api. Try manually: pkg install termux-api")
             ok = False
 
     return ok
@@ -93,7 +93,7 @@ def _ensure_termux():
 def _install_libusb_unix():
     if platform.system() == "Darwin":
         if not shutil.which("brew"):
-            print("Homebrew not found. Install libusb manually: brew install libusb")
+            error("Homebrew not found. Install libusb manually: brew install libusb")
             return False
         return _run(["brew", "install", "libusb"])
 
@@ -103,12 +103,12 @@ def _install_libusb_unix():
         cmd = [mgr, "-S", "--noconfirm", pkg] if mgr == "pacman" else [mgr, "install", "-y", pkg]
         if os.geteuid() != 0:
             if not shutil.which("sudo"):
-                print(f"Need root to install {pkg}. Try manually: sudo {' '.join(cmd)}")
+                error(f"Need root to install {pkg}. Try manually: sudo {' '.join(cmd)}")
                 return False
             cmd = ["sudo"] + cmd
         return _run(cmd)
 
-    print("No supported package manager found. Install libusb manually for your distro.")
+    error("No supported package manager found. Install libusb manually for your distro.")
     return False
 
 
@@ -125,7 +125,7 @@ def _ensure_udev():
         pass
 
     prefix = [] if os.geteuid() == 0 else ["sudo"]
-    print("Writing udev rules ->", UDEV_PATH)
+    message(f"Writing udev rules -> {UDEV_PATH}")
     p = subprocess.Popen(prefix + ["tee", UDEV_PATH], stdin=subprocess.PIPE, text=True, stdout=subprocess.DEVNULL)
     p.communicate(UDEV_RULES)
     subprocess.run(prefix + ["udevadm", "control", "--reload-rules"])
@@ -137,7 +137,7 @@ def _ensure_unix():
         if not _install_libusb_unix():
             return False
         if not usb.backend.libusb1.get_backend():
-            print("Installed but still not detected. Try manually and rerun miasst.")
+            error("Installed but still not detected. Try manually and rerun miasst.")
             return False
 
     _ensure_udev()

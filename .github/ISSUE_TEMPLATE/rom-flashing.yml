@@ -5,52 +5,31 @@ body:
   - type: markdown
     attributes:
       value: >-
-        Share only the information needed to diagnose the failure. Before posting,
-        redact serial numbers, IMEI, account details, authentication tokens, and
-        other personal or identifying information from logs and screenshots. Do
-        not attach a full recovery log; include only the relevant excerpt.
-
-  - type: input
-    id: miasst-version
-    attributes:
-      label: MiAssistantTool version
-      description: Include the version of miasst you ran.
-      placeholder: "e.g. 1.5.1"
-    validations:
-      required: true
-
-  - type: input
-    id: install-method
-    attributes:
-      label: Installation method
-      description: For example, pip, source checkout, Termux install script, or another method.
-      placeholder: "e.g. pip"
-    validations:
-      required: true
+        Remove serial numbers, IMEI, account details, and tokens from logs and
+        screenshots before posting.
 
   - type: textarea
-    id: host-environment
+    id: environment
     attributes:
-      label: Computer environment
-      description: OS and version, Python version, and USB backend if known (for example PyUSB/libusb, bundled libusb_package, or Termux termux-usb).
-      placeholder: "OS/version:\nPython version:\nUSB backend:"
+      label: miasst version, OS, and installation method
+      placeholder: "miasst version:\nOS:\nInstalled with: pip / Termux script / source"
     validations:
       required: true
 
   - type: textarea
     id: device-info
     attributes:
-      label: Device and current software
-      description: Phone model, codename, region, current build, and Recovery version. Write "unknown" for anything you cannot find; do not include serial numbers.
-      placeholder: "Model:\nCodename:\nRegion:\nCurrent build:\nRecovery version:"
+      label: Device and current build
+      description: Do not include the serial number.
+      placeholder: "Model / codename:\nCurrent build:\nRecovery version (if known):"
     validations:
       required: true
 
   - type: input
     id: selected-rom
     attributes:
-      label: Selected ROM package
-      description: Give the exact package filename/name and source, if known. Do not include private download links or credentials.
+      label: ROM filename
+      description: Give the exact filename. Do not include private download links.
     validations:
       required: true
 
@@ -60,10 +39,9 @@ body:
       label: Where did it fail?
       options:
         - Device detection or USB permission
-        - Reading device information
         - Before ROM transfer started
         - During ROM transfer
-        - After transfer, during Recovery installation
+        - During Recovery installation
         - After installation or reboot
         - Other or not sure
     validations:
@@ -72,24 +50,16 @@ body:
   - type: textarea
     id: failure-details
     attributes:
-      label: Exact error and what happened
-      description: Include the precise miasst message, Recovery screen message, and whether transfer reached 100%, if applicable.
-    validations:
-      required: true
-
-  - type: textarea
-    id: reproduction
-    attributes:
-      label: Steps to reproduce
-      description: List the steps that led to the failure and what you expected to happen.
+      label: Exact error
+      description: Copy the exact miasst or Recovery message. Say whether transfer reached 100%, if shown.
     validations:
       required: true
 
   - type: textarea
     id: recovery-log
     attributes:
-      label: Relevant Recovery log excerpt
-      description: Paste a short excerpt around the failure, if available. Redact serial numbers, IMEI, account details, tokens, and personal information. Enter "unavailable" if you do not have a log.
+      label: Relevant Recovery log excerpt (optional)
+      description: Paste only the short part around the failure, with sensitive information removed.
       render: text
     validations:
       required: false
