@@ -104,7 +104,7 @@ def get_transport():
             if time.monotonic() > deadline:
                 fail("Device did not send a valid sideload banner. Unplug and replug the cable, then try again.")
             try:
-                cmd, _, maxdata, data = read_packet(transport)
+                cmd, _, _, data = read_packet(transport)
             except DeviceTimeout:
                 send_packet(transport, ADB_CNXN, ADB_VERSION, ADB_MAX_DATA, b"host::\x00")
                 continue
@@ -120,7 +120,6 @@ def get_transport():
         fail("Device did not respond in time. Make sure the screen is on and it is in Mi Assistant mode.")
     except DeviceWriteError as e:
         fail(f"Could not talk to the device ({e}).")
-    transport["chunk_size"] = maxdata
     props = data.decode(errors="ignore").rstrip("\x00").partition("::")[2]
     _debug(f"banner: {props!r}")
     _transport = transport

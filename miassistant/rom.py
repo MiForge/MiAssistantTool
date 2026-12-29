@@ -62,8 +62,8 @@ def file_info():
 
 
 def flash_rom():
-    path, md5 = file_info()
     info = get_info()
+    path, md5 = file_info()
     data = validate_request(info, pkg=md5)
     pkg = matching_pkg_rom(data, md5)
     auth = None
