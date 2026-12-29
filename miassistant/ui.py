@@ -1,0 +1,65 @@
+from rich.console import Console
+from rich.markup import escape
+
+class _LazyConsole:
+    def __init__(self):
+        self._console = None
+
+    def _get(self):
+        if self._console is None:
+            self._console = Console()
+        return self._console
+
+    def print(self, *args, **kwargs):
+        return self._get().print(*args, **kwargs)
+
+    def input(self, *args, **kwargs):
+        return self._get().input(*args, **kwargs)
+
+    def status(self, *args, **kwargs):
+        return self._get().status(*args, **kwargs)
+
+
+console = _LazyConsole()
+
+ORANGE = "bold color(208)"
+WHITE = "bold white"
+DIM = "dim"
+RED = "bold red"
+
+
+def heading(text):
+    console.print(f"\n[{ORANGE}]▌[/] [{WHITE}]{escape(str(text))}[/]\n")
+
+
+def message(text):
+    console.print(f"\n[{ORANGE}]▌[/] {escape(str(text))}")
+
+
+def success(text):
+    console.print(f"\n[{ORANGE}]✓[/] {escape(str(text))}")
+
+
+def warning(text):
+    console.print(f"\n[{ORANGE}]▌[/] [{WHITE}]Warning[/]\n")
+    console.print(f" {escape(str(text))}")
+
+
+def error(text):
+    console.print(f"\n[{RED}]✗[/] {escape(str(text))}")
+
+
+def fail(text):
+    error(text)
+    raise SystemExit(1)
+
+
+def field(label, value, width=18):
+    console.print(f" [{DIM}]{escape(str(label)):<{width}}[/] [{WHITE}]{escape(str(value))}[/]")
+
+
+def prompt(label, default=None):
+    suffix = f" [{DIM}][{escape(str(default))}][/]" if default is not None else ""
+    return console.input(
+        f"[{ORANGE}]▌[/] [{WHITE}]{escape(str(label))}[/]{suffix} [{DIM}]›[/] "
+    )
