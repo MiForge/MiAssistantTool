@@ -253,13 +253,17 @@ def run_action(command, warning_text=None):
 
 def format_frp():
     from miassistant.adb import adb_cmd, get_transport
+    from miassistant.usb_device import DeviceTimeout, DeviceWriteError
 
     transport = get_transport()
     heading("Format FRP")
-    field("MiToken", adb_cmd(transport, "getmitoken:"))
-    console.print()
-    signed = prompt("signedMiToken").strip()
-    print_response(adb_cmd(transport, f"format-frp:{signed}"))
+    try:
+        field("MiToken", adb_cmd(transport, "getmitoken:"))
+        console.print()
+        signed = prompt("signedMiToken").strip()
+        print_response(adb_cmd(transport, f"format-frp:{signed}"))
+    except (DeviceTimeout, DeviceWriteError) as e:
+        error(f"Format FRP failed: {e}")
 
 
 def wipe_efs():
@@ -274,7 +278,12 @@ def wipe_efs():
         message("Operation cancelled.")
         return
     message("Wiping EFS partition...")
-    print_response(adb_cmd(get_transport(), "wipe-efs:"))
+    from miassistant.usb_device import DeviceTimeout, DeviceWriteError
+
+    try:
+        print_response(adb_cmd(get_transport(), "wipe-efs:"))
+    except (DeviceTimeout, DeviceWriteError) as e:
+        error(f"Wipe EFS failed: {e}")
 
 
 def exit_program():
@@ -335,6 +344,9 @@ def main():
             choice = prompt_choice(handlers)
 
     except KeyboardInterrupt:
+        message("Interrupted.")
+        raise SystemExit(130)
+    except EOFError:
         message("Interrupted.")
         raise SystemExit(130)
 

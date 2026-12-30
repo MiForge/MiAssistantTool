@@ -46,7 +46,6 @@ pip install miasst
 miasst
 ```
 
-
 On Termux (without root) you'll need the [Termux:API](https://github.com/termux/termux-api/releases/latest) app installed.
 
 ### Quick Installation (for Termux):

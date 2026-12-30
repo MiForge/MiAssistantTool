@@ -98,7 +98,15 @@ def sync_list_v2():
                 if tag == b"DONE":
                     status = "ok"
                 elif tag == b"FAIL":
-                    status = "bad"
+                    if len(buf) < 8:
+                        break
+                    fail_len = struct.unpack_from("<I", buf, 4)[0]
+                    if fail_len > SYNC_MAX_PATH:
+                        status = "bad"
+                    elif len(buf) < 8 + fail_len:
+                        break
+                    else:
+                        status = bytes(buf[8:8 + fail_len]).decode(errors="replace")
                 elif len(buf) < 76:
                     break
                 elif tag != b"DNT2":
@@ -127,7 +135,10 @@ def sync_list_v2():
         return
 
     if status != "ok":
-        error("The device returned an unrecognized response.")
+        if status and status != "bad":
+            error(f"Could not list directory: {status}")
+        else:
+            error("The device returned an unrecognized response.")
         return
     if not entries:
         message("Empty directory.")
