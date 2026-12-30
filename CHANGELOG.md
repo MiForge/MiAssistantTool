@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.3
+- Added ROM download from the Check ROM list, with the fastest server for your location, resume after interruptions, and MD5 verification (#43)
+- Fixed Download and Mirror links sometimes missing their signature, which made them fail (#43)
+- Fixed commands failing with Errno 5 after a cancelled or failed flash; the USB connection is now reset after each operation (#43)
+
 ## 1.6.2
 - Improved ROM transfer reliability with automatic block sizing, packet checksums, and waiting for the device to accept each piece (#42)
 - Fixed incomplete USB writes and invalid device block requests being treated as successful transfers (#42)
