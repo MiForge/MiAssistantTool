@@ -3,7 +3,7 @@ import stat
 import struct
 import time
 
-from miassistant.adb import ADB_CLSE, ADB_MAX_DATA, ADB_OKAY, ADB_OPEN, ADB_WRTE
+from miassistant.adb import ADB_CLSE, ADB_OKAY, ADB_OPEN, ADB_WRTE
 from rich.markup import escape
 
 from miassistant.adb import get_transport, read_packet, send_packet
@@ -12,6 +12,7 @@ from miassistant.usb_device import DeviceDisconnected, DeviceIOError, DeviceTime
 
 SYNC_IDLE_LIMIT = 30
 SYNC_MAX_PATH = 1024
+SYNC_DATA_MAX = 64 * 1024
 
 
 class _SyncStream:
@@ -87,9 +88,9 @@ def sync_list_v2():
             raise ValueError("path is too long")
         stream = _SyncStream(get_transport())
         stream.write(b"LIS2" + struct.pack("<I", len(raw_path)) + raw_path)
-        deadline = time.monotonic() + SYNC_IDLE_LIMIT
+        last_activity = time.monotonic()
 
-        while status is None and time.monotonic() < deadline and not (stream.closed and not stream.buf):
+        while status is None and time.monotonic() - last_activity < SYNC_IDLE_LIMIT and not (stream.closed and not stream.buf):
             buf += stream.buf
             stream.buf.clear()
             while status is None:
@@ -97,7 +98,15 @@ def sync_list_v2():
                 if tag == b"DONE":
                     status = "ok"
                 elif tag == b"FAIL":
-                    status = "bad"
+                    if len(buf) < 8:
+                        break
+                    fail_len = struct.unpack_from("<I", buf, 4)[0]
+                    if fail_len > SYNC_MAX_PATH:
+                        status = "bad"
+                    elif len(buf) < 8 + fail_len:
+                        break
+                    else:
+                        status = bytes(buf[8:8 + fail_len]).decode(errors="replace")
                 elif len(buf) < 76:
                     break
                 elif tag != b"DNT2":
@@ -116,14 +125,20 @@ def sync_list_v2():
                             "mtime": struct.unpack_from("<Q", buf, 56)[0],
                         })
                         del buf[:76 + name_len]
-            if status is None and not stream._pump():
-                time.sleep(0.01)
+            if status is None:
+                if stream._pump():
+                    last_activity = time.monotonic()
+                else:
+                    time.sleep(0.01)
     except (DeviceTimeout, DeviceWriteError, DeviceIOError, ValueError, OSError) as e:
         error(f"Could not list directory: {e}")
         return
 
     if status != "ok":
-        error("The device returned an unrecognized response.")
+        if status and status != "bad":
+            error(f"Could not list directory: {status}")
+        else:
+            error("The device returned an unrecognized response.")
         return
     if not entries:
         message("Empty directory.")
@@ -183,8 +198,10 @@ def sync_pull_v2():
                     need = 8
                     if len(buf) >= 8:
                         n = struct.unpack_from("<I", buf, 4)[0]
-                        if tag == b"DATA" and n > ADB_MAX_DATA:
+                        if tag == b"DATA" and n > SYNC_DATA_MAX:
                             raise DeviceIOError(f"invalid RCV2 data block size ({n})")
+                        if tag == b"FAIL" and n > SYNC_MAX_PATH:
+                            raise DeviceIOError(f"invalid RCV2 failure size ({n})")
                         need = 8 + n
                 elif tag == b"DONE":
                     break
@@ -196,8 +213,8 @@ def sync_pull_v2():
                         buf += stream.buf
                         stream.buf.clear()
                         last_activity = time.monotonic()
-                    elif stream.closed and len(buf) < 4:
-                        break
+                    elif stream.closed:
+                        raise DeviceIOError("the device closed the channel before the file was complete")
                     elif not stream._pump():
                         if time.monotonic() - last_activity > SYNC_IDLE_LIMIT:
                             raise DeviceTimeout("timed out waiting for RCV2 data")

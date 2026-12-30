@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: >-
-        Remove serial numbers, IMEI, account details, and tokens from logs and
+        Remove serial numbers, account details, and tokens from logs and
         screenshots before posting.
 
   - type: textarea

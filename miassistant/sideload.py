@@ -1,30 +1,50 @@
 import os
-import re
-import sys
 import time
 
 from rich.markup import escape
 
 from miassistant.adb import ADB_CLSE, ADB_OKAY, ADB_OPEN, ADB_WRTE, read_packet, send_packet
-from miassistant.ui import console, fail, heading, progress, success
+from miassistant.ui import console, error, fail, heading, progress
 from miassistant.usb_device import DeviceDisconnected, DeviceIOError, DeviceTimeout, DeviceWriteError
 
 
-DEFAULT_CHUNK_SIZE = 1024 * 64
-MAX_CONSECUTIVE_IO_ERRORS = 10
 SIDELOAD_IDLE_LIMIT = 900
-MAX_CONSECUTIVE_WRITE_ERRORS = 20
+
+
+def format_elapsed(seconds):
+    total_seconds = int(round(seconds))
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes:02d}:{seconds:02d}"
 
 
 def start_sideload(transport, file_path, validate):
     file_size = os.path.getsize(file_path)
-    chunk_size = transport.get("chunk_size", DEFAULT_CHUNK_SIZE)
+    chunk_size = transport["chunk_size"]
+    wrte_payload_size = transport["maxdata"]
     service = (f"sideload-host:{file_size}:{chunk_size}:{validate}:0").encode() + b"\x00"
 
     heading("Flashing ROM")
+    if chunk_size == wrte_payload_size == transport.get("maxdata"):
+        console.print(f" [dim]Transfer block size: {chunk_size} bytes[/]")
+    else:
+        console.print(f" [dim]ADB maxdata: {transport.get('maxdata', 'unknown')} bytes[/]")
+        console.print(f" [dim]Sideload block size: {chunk_size} bytes[/]")
+        console.print(f" [dim]WRTE payload size: {wrte_payload_size} bytes[/]")
+    console.print(
+        " [dim]Note: The phone may stay at 4.99% during Step 1/2. "
+        "Follow the terminal progress instead.[/]\n"
+    )
     local_id = transport.get("next_id", 1)
     transport["next_id"] = local_id + 1
-    send_packet(transport, ADB_OPEN, local_id, 0, service)
+    try:
+        send_packet(transport, ADB_OPEN, local_id, 0, service)
+    except DeviceDisconnected:
+        fail("The device was disconnected during the transfer.")
+    except DeviceWriteError as e:
+        fail(f"Could not start flashing ({e}). Aborting.")
 
     total_blocks = max(1, -(-file_size // chunk_size))
     pass1 = set()
@@ -32,35 +52,30 @@ def start_sideload(transport, file_path, validate):
     phase = 1
 
     final_message = ""
+    finished = False
+    pending_packets = []
     last_activity = time.monotonic()
-    near_end = False
-    last_pct = -1
-    io_errors = 0
+    last_pct = 0
+    started_at = time.monotonic()
+    progress("1/2", "Transferring", 0)
 
     with open(file_path, "rb") as f:
         while True:
             try:
-                cmd, arg0, arg1, data = read_packet(transport)
+                if pending_packets:
+                    cmd, arg0, arg1, data = pending_packets.pop(0)
+                else:
+                    cmd, arg0, arg1, data = read_packet(transport)
             except DeviceDisconnected:
                 fail("The device was disconnected during the transfer.")
             except DeviceIOError as e:
-                io_errors += 1
-                if io_errors >= MAX_CONSECUTIVE_IO_ERRORS:
-                    if near_end:
-                        fail(
-                            f"The device stopped responding near the end of the installation ({e}). "
-                            "It probably left sideload mode; check the phone screen and the installed version."
-                        )
-                    fail(f"Repeated USB read errors ({e}). Aborting.")
-                time.sleep(0.1)
-                continue
+                fail(f"USB read error ({e}). Aborting.")
             except (DeviceTimeout, DeviceWriteError):
                 idle = time.monotonic() - last_activity
                 if idle > SIDELOAD_IDLE_LIMIT:
                     fail(f"No response from the device for {int(idle)} seconds. Aborting.")
                 time.sleep(0.1)
                 continue
-            io_errors = 0
             last_activity = time.monotonic()
 
             if arg1 != local_id:
@@ -78,34 +93,64 @@ def start_sideload(transport, file_path, validate):
                 break
 
             if cmd == ADB_OKAY:
-                send_packet(transport, ADB_OKAY, arg1, arg0)
                 continue
 
             if cmd != ADB_WRTE:
                 continue
 
-            m = re.match(r"\d+", data.decode(errors="ignore"))
-            block = int(m.group()) if m else 0
+            if data == b"DONEDONE":
+                send_packet(transport, ADB_OKAY, arg1, arg0)
+                continue
+
+            if len(data) != 8 or not data.isdigit():
+                fail("Invalid block request from the device. Aborting.")
+
+            block = int(data)
             offset = block * chunk_size
-            if offset > file_size:
-                break
+            if offset >= file_size:
+                fail("The device requested a block past the end of the ROM file. Aborting.")
             to_write = min(chunk_size, file_size - offset)
             f.seek(offset)
             chunk = f.read(to_write)
+            if len(chunk) != to_write:
+                fail("Could not read the complete ROM block from the local file. Aborting.")
 
-            attempt = 0
-            while True:
-                try:
-                    send_packet(transport, ADB_WRTE, arg1, arg0, chunk)
-                    send_packet(transport, ADB_OKAY, arg1, arg0)
-                    break
-                except DeviceDisconnected:
-                    fail("The device was disconnected during the transfer.")
-                except DeviceWriteError as e:
-                    attempt += 1
-                    if attempt >= 3:
-                        fail(f"Could not send block {block} ({e}). Aborting.")
-                    time.sleep(0.3)
+            try:
+                send_packet(transport, ADB_OKAY, arg1, arg0)
+                for start in range(0, len(chunk), wrte_payload_size):
+                    piece = chunk[start:start + wrte_payload_size]
+                    send_packet(transport, ADB_WRTE, arg1, arg0, piece)
+                    while True:
+                        try:
+                            ack_cmd, ack_arg0, ack_arg1, ack_data = read_packet(transport)
+                        except (DeviceDisconnected, DeviceIOError):
+                            raise
+                        except DeviceTimeout:
+                            if time.monotonic() - last_activity > SIDELOAD_IDLE_LIMIT:
+                                fail("No response from the device. Aborting.")
+                            continue
+                        last_activity = time.monotonic()
+                        if ack_arg1 != local_id:
+                            continue
+                        if ack_cmd == ADB_OKAY:
+                            break
+                        if ack_cmd == ADB_CLSE or len(ack_data) > 8:
+                            if ack_data:
+                                final_message = ack_data.decode(errors="ignore")
+                            finished = True
+                            break
+                        if ack_cmd == ADB_WRTE and len(ack_data) == 8:
+                            pending_packets.append((ack_cmd, ack_arg0, ack_arg1, ack_data))
+                    if finished:
+                        break
+            except DeviceDisconnected:
+                fail("The device was disconnected during the transfer.")
+            except DeviceIOError as e:
+                fail(f"USB read error ({e}). Aborting.")
+            except DeviceWriteError as e:
+                fail(f"Could not send block {block} ({e}). Aborting.")
+            if finished:
+                break
 
             if block not in pass1:
                 pass1.add(block)
@@ -123,20 +168,25 @@ def start_sideload(transport, file_path, validate):
                     progress("2/2", "Installing", 0)
             else:
                 pct = min(99, int(len(pass2) * 100 / total_blocks))
-                if pct >= 99:
-                    near_end = True
                 if pct != last_pct:
                     last_pct = pct
                     progress("2/2", "Installing", pct)
 
-    if "complete" in final_message.lower():
+    installed = (
+        "Installation_complete" in final_message
+        or "Install from ADB complete" in final_message
+    )
+    if installed:
         step = "2/2" if phase == 2 else "1/2"
         label = "Installing" if phase == 2 else "Transferring"
         progress(step, label, 100, final=True)
+        console.print(f" [dim]Total time: {format_elapsed(time.monotonic() - started_at)}[/]")
 
     if final_message:
         heading("Installation Result")
         console.print(f" {escape(final_message.strip())}", soft_wrap=True)
+        if not installed:
+            error("Flashing did not complete successfully.")
     else:
-        success("Flashing finished.")
+        error("Flashing ended without a success message from the device.")
     return final_message

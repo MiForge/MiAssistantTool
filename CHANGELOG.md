@@ -1,7 +1,13 @@
 # Changelog
 
+## 1.6.2
+- Improved ROM transfer reliability with automatic block sizing, packet checksums, and waiting for the device to accept each piece (#42)
+- Fixed incomplete USB writes and invalid device block requests being treated as successful transfers (#42)
+- Fixed List Files crashing with the default `/cache/` path and Pull File failing on larger files (#42)
+- Improvements (#42)
+
 ## 1.6.1
-- Fixed flashing and Pull File progress filling the screen instead of updating on one line #39
+- Fixed flashing and Pull File progress filling the screen instead of updating on one line (#39)
 
 ## 1.6.0
 - Added optional Xiaomi account login so accepted Beta testers can check and flash Beta ROMs (#37)

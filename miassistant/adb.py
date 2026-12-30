@@ -14,7 +14,7 @@ ADB_OPEN = int.from_bytes(b"OPEN", "little")
 ADB_OKAY = int.from_bytes(b"OKAY", "little")
 ADB_WRTE = int.from_bytes(b"WRTE", "little")
 ADB_CLSE = int.from_bytes(b"CLSE", "little")
-ADB_VERSION = 0x01000001
+ADB_VERSION = 0x01000000
 ADB_MAX_DATA = 1024 * 1024
 HANDSHAKE_TIMEOUT = 30
 
@@ -28,20 +28,33 @@ def _debug(message):
 
 
 def send_packet(transport, cmd, arg0, arg1, data=b""):
-    header = struct.pack("<6I", cmd, arg0, arg1, len(data), 0, cmd ^ 0xFFFFFFFF)
+    checksum = sum(data) & 0xFFFFFFFF
+    header = struct.pack("<6I", cmd, arg0, arg1, len(data), checksum, cmd ^ 0xFFFFFFFF)
     usb_write(transport, header)
     if data:
         usb_write(transport, data)
 
 
+def _read_exact(transport, size):
+    data = bytearray()
+    while len(data) < size:
+        part = usb_read(transport, size - len(data))
+        if not part:
+            raise DeviceTimeout()
+        data.extend(part)
+    return bytes(data)
+
+
 def read_packet(transport):
-    header = usb_read(transport, 24)
-    if len(header) < 24:
-        raise DeviceTimeout()
+    header = _read_exact(transport, 24)
     cmd, arg0, arg1, length, checksum, magic = struct.unpack("<6I", header)
     if magic != (cmd ^ 0xFFFFFFFF):
         raise DeviceIOError(f"Invalid ADB packet magic (cmd={cmd:#x})")
-    data = usb_read(transport, length) if length else b""
+    if length > ADB_MAX_DATA:
+        raise DeviceIOError(f"Invalid ADB packet length ({length} bytes)")
+    data = _read_exact(transport, length) if length else b""
+    if checksum != (sum(data) & 0xFFFFFFFF):
+        raise DeviceIOError("Invalid ADB packet checksum")
     return cmd, arg0, arg1, data
 
 
@@ -120,7 +133,10 @@ def get_transport():
         fail("Device did not respond in time. Make sure the screen is on and it is in Mi Assistant mode.")
     except DeviceWriteError as e:
         fail(f"Could not talk to the device ({e}).")
-    transport["chunk_size"] = maxdata
+    if maxdata <= 0:
+        fail("Device did not send a valid sideload banner. Unplug and replug the cable, then try again.")
+    transport["maxdata"] = min(maxdata, ADB_MAX_DATA)
+    transport["chunk_size"] = max(4096, transport["maxdata"])
     props = data.decode(errors="ignore").rstrip("\x00").partition("::")[2]
     _debug(f"banner: {props!r}")
     _transport = transport
@@ -135,7 +151,9 @@ def get_info():
                   "language", "codebase", "carrier", "recoveryversion"]
         try:
             _info = {k: adb_cmd(transport, f"get{k}:") for k in fields}
-        except DeviceTimeout:
+        except DeviceDisconnected:
+            fail("The device was disconnected.")
+        except (DeviceTimeout, DeviceWriteError):
             fail("Device did not respond in time. Make sure the screen is on and it is in Mi Assistant mode.")
     return _info
 
