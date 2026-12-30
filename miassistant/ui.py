@@ -89,7 +89,7 @@ def field(label, value, width=18):
 
 
 def prompt(label, default=None):
-    suffix = f" [{DIM}][{escape(str(default))}][/]" if default is not None else ""
+    suffix = f" [{DIM}]\\[{escape(str(default))}][/]" if default is not None else ""
     return console.input(
         f"[{ORANGE}]▌[/] [{WHITE}]{escape(str(label))}[/]{suffix} [{DIM}]›[/] "
     )

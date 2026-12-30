@@ -9,6 +9,7 @@ from miassistant.updates import extract_roms, get_account_auth, matching_pkg_rom
 from miassistant.ui import DIM, ORANGE, WHITE, console, error, fail, heading, message, prompt
 from miassistant.updates import server_error, validate_request
 
+
 def _choose(title, options, default=1):
     if title:
         heading(title)
@@ -56,7 +57,8 @@ def file_info():
             md5_hash.update(chunk)
     md5_hex = md5_hash.hexdigest()
 
-    console.print(f"\n[{DIM}]MD5[/]\n\n[{WHITE}]{md5_hex}[/]\n")
+    console.print(f"\n[{DIM}]MD5[/]\n\n[{WHITE}]{md5_hex}[/]")
+    console.print()
 
     return file_path, md5_hex
 

@@ -99,7 +99,7 @@ def prompt_choice(handlers):
         ).strip()
         if value.isdigit() and int(value) in handlers:
             return int(value)
-        console.print(f"[{RED}]✗[/] Invalid choice: {value}\n")
+        console.print(f"[{RED}]✗[/] Invalid choice: {escape(value)}\n")
 
 
 def get_usb_devices():

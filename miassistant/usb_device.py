@@ -118,6 +118,7 @@ def connect_termux_nonroot():
     lib.libusb_get_active_config_descriptor.restype = ctypes.c_int
     cfg = ctypes.POINTER(ConfigDesc)()
     ep_out = ep_in = interface_number = None
+    ep_out_max_packet = None
     if lib.libusb_get_active_config_descriptor(dev, ctypes.byref(cfg)) == 0:
         for i in range(cfg.contents.bNumInterfaces):
             intf = cfg.contents.interface[i]
@@ -129,6 +130,7 @@ def connect_termux_nonroot():
             ):
                 continue
             ep_out = ep_in = None
+            ep_out_max_packet = None
             interface_number = alt.bInterfaceNumber
             for e in range(alt.bNumEndpoints):
                 ep = alt.endpoint[e]
@@ -138,10 +140,12 @@ def connect_termux_nonroot():
                     ep_in = ep.bEndpointAddress
                 else:
                     ep_out = ep.bEndpointAddress
+                    ep_out_max_packet = ep.wMaxPacketSize & 0x07FF
             if ep_out is not None and ep_in is not None:
                 break
         else:
             ep_out = ep_in = interface_number = None
+            ep_out_max_packet = None
     if ep_out is None:
         fail("Device is not connected, or not in Mi Assistant mode.")
 
@@ -163,6 +167,7 @@ def connect_termux_nonroot():
 
     return {
         "kind": "raw", "lib": lib, "handle": handle, "ep_out": ep_out, "ep_in": ep_in,
+        "ep_out_max_packet": ep_out_max_packet,
         "interface": interface_number, "backend": backend,
     }
 
@@ -200,7 +205,13 @@ def connect_normal():
                     if e.errno != errno.EBUSY or dev.get_active_configuration().bConfigurationValue != cfg.bConfigurationValue:
                         raise
                 usb.util.claim_interface(dev, intf.bInterfaceNumber)
-                return {"kind": "pyusb", "out_ep": out_ep, "in_ep": in_ep, "interface": intf.bInterfaceNumber}
+                return {
+                    "kind": "pyusb",
+                    "out_ep": out_ep,
+                    "in_ep": in_ep,
+                    "ep_out_max_packet": out_ep.wMaxPacketSize & 0x07FF,
+                    "interface": intf.bInterfaceNumber,
+                }
     return None
 
 
@@ -291,24 +302,49 @@ def _pyusb_error_kind(error):
     return "other"
 
 
+def _send_zero_length_packet(transport):
+    try:
+        if transport["kind"] == "pyusb":
+            transport["out_ep"].write(b"", timeout=USB_TIMEOUT_MS)
+        else:
+            buf = ctypes.create_string_buffer(1)
+            n = ctypes.c_int(0)
+            transport["lib"].libusb_bulk_transfer(
+                transport["handle"], transport["ep_out"], buf, 0, ctypes.byref(n), USB_TIMEOUT_MS
+            )
+    except Exception:
+        pass
+
+
 def usb_write(transport, data):
-    if transport["kind"] == "pyusb":
-        try:
-            transport["out_ep"].write(data, timeout=USB_TIMEOUT_MS)
-        except usb.core.USBError as e:
-            if _pyusb_error_kind(e) == "no_device":
-                raise DeviceDisconnected(str(e))
-            raise DeviceWriteError(str(e))
-    else:
-        buf = ctypes.create_string_buffer(data, len(data))
-        n = ctypes.c_int(0)
-        r = transport["lib"].libusb_bulk_transfer(
-            transport["handle"], transport["ep_out"], buf, len(data), ctypes.byref(n), USB_TIMEOUT_MS
-        )
-        if r == LIBUSB_ERROR_NO_DEVICE:
-            raise DeviceDisconnected("device disconnected")
-        if r != 0:
-            raise DeviceWriteError(f"libusb_bulk_transfer write failed (code {r})")
+    offset = 0
+    while offset < len(data):
+        part = data[offset:]
+        if transport["kind"] == "pyusb":
+            try:
+                written = transport["out_ep"].write(part, timeout=USB_TIMEOUT_MS)
+            except usb.core.USBError as e:
+                if _pyusb_error_kind(e) == "no_device":
+                    raise DeviceDisconnected(str(e))
+                raise DeviceWriteError(str(e))
+        else:
+            buf = ctypes.create_string_buffer(part, len(part))
+            n = ctypes.c_int(0)
+            r = transport["lib"].libusb_bulk_transfer(
+                transport["handle"], transport["ep_out"], buf, len(part), ctypes.byref(n), USB_TIMEOUT_MS
+            )
+            if r == LIBUSB_ERROR_NO_DEVICE:
+                raise DeviceDisconnected("device disconnected")
+            if r != 0:
+                raise DeviceWriteError(f"libusb_bulk_transfer write failed (code {r})")
+            written = n.value
+        if written <= 0:
+            raise DeviceWriteError("USB write made no progress")
+        offset += written
+
+    max_packet = transport.get("ep_out_max_packet")
+    if data and max_packet and len(data) % max_packet == 0:
+        _send_zero_length_packet(transport)
 
 
 def usb_read(transport, size):
@@ -331,7 +367,7 @@ def usb_read(transport, size):
         raise DeviceDisconnected("device disconnected")
     if r not in (0, LIBUSB_ERROR_TIMEOUT):
         raise DeviceIOError(f"libusb read failed (code {r})")
-    return buf.raw[: n.value] if r == 0 else b""
+    return buf.raw[: n.value]
 
 
 def release_transport(transport):

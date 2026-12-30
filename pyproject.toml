@@ -4,10 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "miasst"
-version = "1.6.1"
-description = "Cross-platform CLI for Xiaomi Mi Assistant mode: flash, wipe, reboot"
+version = "1.6.2"
+description = "Flash official Xiaomi Recovery ROMs in Mi Assistant mode without unlocking the bootloader"
 readme = "README.md"
 requires-python = ">=3.9"
+keywords = ["xiaomi", "mi-assistant", "hyperos", "miui", "recovery-rom", "locked-bootloader", "beta-rom", "validate-token", "termux"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
 dependencies = [
     "pyusb",
     "requests",
@@ -19,6 +28,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/MiForge/MiAssistantTool"
+Changelog = "https://github.com/MiForge/MiAssistantTool/blob/main/CHANGELOG.md"
 
 [project.scripts]
 miasst = "miassistant.cli:main"
