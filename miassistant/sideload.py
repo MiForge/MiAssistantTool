@@ -27,9 +27,12 @@ def start_sideload(transport, file_path, validate):
     service = (f"sideload-host:{file_size}:{chunk_size}:{validate}:0").encode() + b"\x00"
 
     heading("Flashing ROM")
-    console.print(f" [dim]ADB maxdata: {transport.get('maxdata', 'unknown')} bytes[/]")
-    console.print(f" [dim]Sideload block size: {chunk_size} bytes[/]")
-    console.print(f" [dim]WRTE payload size: {wrte_payload_size} bytes[/]")
+    if chunk_size == wrte_payload_size == transport.get("maxdata"):
+        console.print(f" [dim]Transfer block size: {chunk_size} bytes[/]")
+    else:
+        console.print(f" [dim]ADB maxdata: {transport.get('maxdata', 'unknown')} bytes[/]")
+        console.print(f" [dim]Sideload block size: {chunk_size} bytes[/]")
+        console.print(f" [dim]WRTE payload size: {wrte_payload_size} bytes[/]")
     console.print(
         " [dim]Note: The phone may stay at 4.99% during Step 1/2. "
         "Follow the terminal progress instead.[/]\n"
