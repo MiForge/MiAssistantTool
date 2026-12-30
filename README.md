@@ -13,10 +13,6 @@
 
 </div>
 
-MiAssistantTool (`miasst`) is a cross-platform CLI for Xiaomi, Redmi, and POCO devices in Mi Assistant mode. It can check which official Stable or Beta ROMs Xiaomi's server offers for a device and flash a server-approved Recovery ROM without unlocking the bootloader.
-
-Use it when an official update does not appear on the phone, when manually installing an approved Stable ROM, or when an accepted Beta tester needs to install a Beta ROM. Stable ROMs do not require a Xiaomi account; Beta ROMs require an account accepted for that Beta program.
-
 In Mi Assistant mode, without unlocking the bootloader:
 
 - Read Info
@@ -50,10 +46,6 @@ pip install miasst
 miasst
 ```
 
-
-## Notes
-
-Beta ROMs need a Xiaomi account accepted for that Beta program. `miasst` asks before logging in; stable ROMs can still be checked and flashed without an account.
 
 On Termux (without root) you'll need the [Termux:API](https://github.com/termux/termux-api/releases/latest) app installed.
 
