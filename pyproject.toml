@@ -11,8 +11,7 @@ requires-python = ">=3.9"
 keywords = ["xiaomi", "mi-assistant", "hyperos", "miui", "recovery-rom", "locked-bootloader", "beta-rom", "validate-token", "termux"]
 classifiers = [
     "Environment :: Console",
-    "Intended Audience :: End Users",
-    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Topic :: Utilities",
