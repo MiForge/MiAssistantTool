@@ -93,3 +93,22 @@ def prompt(label, default=None):
     return console.input(
         f"[{ORANGE}]▌[/] [{WHITE}]{escape(str(label))}[/]{suffix} [{DIM}]›[/] "
     )
+
+
+def download_progress(downloaded, total, speed, final=False):
+    file = console._get().file
+    downloaded_mb = downloaded / 1024 / 1024
+    speed_mb = speed / 1024 / 1024
+    if total:
+        percent = min(100, downloaded * 100 // total)
+        text = f"▌ Downloading  {percent}%  {downloaded_mb:.1f}/{total / 1024 / 1024:.1f} MB  {speed_mb:.1f} MB/s"
+    else:
+        text = f"▌ Downloading  {downloaded_mb:.1f} MB  {speed_mb:.1f} MB/s"
+    if getattr(file, "isatty", lambda: False)():
+        text = f"\r\x1b[2K\x1b[1;38;5;208m▌\x1b[0m {text[2:]}"
+    else:
+        text = f"\r{text}"
+    if final:
+        text += "\n"
+    file.write(text)
+    file.flush()

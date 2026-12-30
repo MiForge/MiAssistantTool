@@ -101,6 +101,14 @@ def adb_cmd(transport, command):
     return text[:-1] if text.endswith("\n") else text
 
 
+def reset_transport():
+    global _transport, _info
+    if _transport and _transport["kind"] == "pyusb":
+        release_transport(_transport)
+        _transport = None
+        _info = None
+
+
 def get_transport():
     global _transport
     if _transport is not None:

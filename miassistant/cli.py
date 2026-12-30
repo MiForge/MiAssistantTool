@@ -340,6 +340,9 @@ def main():
                 handler()
             finally:
                 set_wake_lock(False)
+                from miassistant import adb
+
+                adb.reset_transport()
 
             choice = prompt_choice(handlers)
 
