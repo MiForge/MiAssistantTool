@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.4
+- Flashing now checks before transfer whether the ROM is older than the current build and stops with a clear message instead of failing after the transfer with a downgrade error (#45)
+
 ## 1.6.3
 - Added ROM download from the Check ROM list, with the fastest server for your location, resume after interruptions, and MD5 verification (#43)
 - Fixed Download and Mirror links sometimes missing their signature, which made them fail (#43)
