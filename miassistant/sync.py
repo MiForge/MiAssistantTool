@@ -1,4 +1,5 @@
 import os
+import re
 import stat
 import struct
 import time
@@ -162,7 +163,7 @@ def sync_list_v2():
     message(f"Total: {len(entries)} entries")
 
 
-def pull_file_bytes(remote, limit=8 * 1024 * 1024):
+def pull_file_bytes(remote, limit=8 * 1024 * 1024, stop_pattern=None):
     raw_path = remote.encode()
     if len(raw_path) > SYNC_MAX_PATH:
         raise ValueError("path is too long")
@@ -208,6 +209,8 @@ def pull_file_bytes(remote, limit=8 * 1024 * 1024):
             out += buf[8:need]
             del buf[:need]
             last_activity = time.monotonic()
+            if stop_pattern and re.search(stop_pattern, bytes(out)):
+                break
     finally:
         try:
             send_packet(stream.t, ADB_CLSE, stream.local_id, stream.remote_id or 0)

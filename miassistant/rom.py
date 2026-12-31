@@ -84,7 +84,10 @@ def _package_timestamp(path):
 
 def _device_build_timestamp():
     try:
-        log = pull_file_bytes("/tmp/recovery.log", limit=256 * 1024).decode(errors="ignore")
+        log = pull_file_bytes(
+            "/tmp/recovery.log",
+            stop_pattern=rb"(?<![\w.])ro\.build\.date\.utc=\d+\D",
+        ).decode(errors="ignore")
     except Exception:
         return None
     match = re.search(r"(?<![\w.])ro\.build\.date\.utc=(\d+)", log)
