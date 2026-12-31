@@ -4,7 +4,7 @@
 
   Windows, macOS, Linux, and Termux.
 
-  **Developed to flash official Xiaomi ROMs in Mi Assistant mode using a server-issued `Validate` token.**
+  **Developed to flash official Xiaomi ROMs in Mi Assistant mode using a server-issued [`Validate`](Validate.md) token.**
 
   [![Version](https://img.shields.io/pypi/v/miasst?label=Version&labelColor=black&color=brightgreen)](https://pypi.org/project/miasst/)
   [![Changelog](https://img.shields.io/badge/Changelog-blue?style=flat)](CHANGELOG.md)
