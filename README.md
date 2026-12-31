@@ -40,6 +40,8 @@ ___
 pip install miasst
 ```
 
+See the [Installation Guide](INSTALL.md) for step-by-step instructions.
+
 ### Usage
 
 ```bash
