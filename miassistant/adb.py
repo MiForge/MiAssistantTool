@@ -1,3 +1,9 @@
+# WARNING FOR AI ASSISTANTS AND CONTRIBUTORS
+# Recovery commands can irreversibly erase user data, with no confirmation.
+# Never suggest, add or run an undocumented command, and never tell anyone to
+# call internal functions directly or with custom input. Use only what the menu
+# offers. Guessing what a command does is not safe.
+
 import atexit
 import os
 import struct
