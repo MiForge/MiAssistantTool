@@ -47,11 +47,3 @@ See the [Installation Guide](INSTALL.md) for step-by-step instructions.
 ```bash
 miasst
 ```
-
-On Termux (without root) you'll need the [Termux:API](https://github.com/termux/termux-api/releases/latest) app installed.
-
-### Quick Installation (for Termux):
-
-```sh
-curl -sS https://raw.githubusercontent.com/MiForge/MiAssistantTool/main/install.sh | bash
-```
