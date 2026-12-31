@@ -1,8 +1,10 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
@@ -11,6 +13,7 @@ from rich.markup import escape
 
 from miassistant.adb import get_info, get_transport
 from miassistant.sideload import start_sideload
+from miassistant.sync import pull_file_bytes
 from miassistant.updates import extract_roms, get_account_auth, matching_pkg_rom
 from miassistant.ui import DIM, ORANGE, WHITE, console, download_progress, error, fail, field, heading, message, prompt, success
 from miassistant.updates import server_error, validate_request
@@ -69,9 +72,42 @@ def file_info():
     return file_path, md5_hex
 
 
+def _package_timestamp(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            metadata = archive.read("META-INF/com/android/metadata").decode(errors="ignore")
+    except Exception:
+        return None
+    match = re.search(r"^post-timestamp=(\d+)", metadata, re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
+def _device_build_timestamp():
+    try:
+        log = pull_file_bytes("/tmp/recovery.log", limit=256 * 1024).decode(errors="ignore")
+    except Exception:
+        return None
+    match = re.search(r"(?<![\w.])ro\.build\.date\.utc=(\d+)", log)
+    return int(match.group(1)) if match else None
+
+
+def _is_downgrade(package_timestamp, device_timestamp):
+    return (
+        package_timestamp is not None
+        and device_timestamp is not None
+        and package_timestamp < device_timestamp
+    )
+
+
 def flash_rom():
     path, md5 = file_info()
     info = get_info()
+    if _is_downgrade(_package_timestamp(path), _device_build_timestamp()):
+        error(
+            "This ROM is older than the current build. "
+            "Recovery will reject it as a downgrade, so flashing was not started."
+        )
+        return check_rom()
     data = validate_request(info, pkg=md5)
     pkg = matching_pkg_rom(data, md5)
     auth = None

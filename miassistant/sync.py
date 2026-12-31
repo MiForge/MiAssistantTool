@@ -162,6 +162,60 @@ def sync_list_v2():
     message(f"Total: {len(entries)} entries")
 
 
+def pull_file_bytes(remote, limit=8 * 1024 * 1024):
+    raw_path = remote.encode()
+    if len(raw_path) > SYNC_MAX_PATH:
+        raise ValueError("path is too long")
+    stream = _SyncStream(get_transport())
+    stream.write(b"RCV2" + struct.pack("<I", len(raw_path)) + raw_path)
+    stream.write(struct.pack("<II", 0, 0))
+    buf = bytearray()
+    out = bytearray()
+    last_activity = time.monotonic()
+    try:
+        while len(out) < limit:
+            tag = bytes(buf[:4])
+            need = 4
+            if tag in (b"DATA", b"FAIL"):
+                need = 8
+                if len(buf) >= 8:
+                    n = struct.unpack_from("<I", buf, 4)[0]
+                    if tag == b"DATA" and n > SYNC_DATA_MAX:
+                        raise DeviceIOError(f"invalid RCV2 data block size ({n})")
+                    if tag == b"FAIL" and n > SYNC_MAX_PATH:
+                        raise DeviceIOError(f"invalid RCV2 failure size ({n})")
+                    need = 8 + n
+            elif tag == b"DONE":
+                break
+            elif len(buf) >= 4:
+                raise DeviceIOError(f"unexpected RCV2 reply: {tag!r}")
+
+            if len(buf) < need:
+                if stream.buf:
+                    buf += stream.buf
+                    stream.buf.clear()
+                    last_activity = time.monotonic()
+                elif stream.closed:
+                    raise DeviceIOError("the device closed the channel before the file was complete")
+                elif not stream._pump():
+                    if time.monotonic() - last_activity > SYNC_IDLE_LIMIT:
+                        raise DeviceTimeout("timed out waiting for RCV2 data")
+                    time.sleep(0.01)
+                continue
+
+            if tag == b"FAIL":
+                raise DeviceIOError(f"RCV2 failed: {bytes(buf[8:need]).decode(errors='replace')}")
+            out += buf[8:need]
+            del buf[:need]
+            last_activity = time.monotonic()
+    finally:
+        try:
+            send_packet(stream.t, ADB_CLSE, stream.local_id, stream.remote_id or 0)
+        except Exception:
+            pass
+    return bytes(out[:limit])
+
+
 def sync_pull_v2():
     heading("Pull File")
     remote = prompt("Remote file path (eg: /cache/recovery/last_log)").strip()
