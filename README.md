@@ -47,3 +47,13 @@ See the [Installation Guide](INSTALL.md) for step-by-step instructions.
 ```bash
 miasst
 ```
+
+---
+
+<div align="center">
+
+
+❓ [FAQ & Troubleshooting](FAQ.md)
+
+
+</div>
