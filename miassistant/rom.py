@@ -78,6 +78,10 @@ def _package_timestamp(path):
             metadata = archive.read("META-INF/com/android/metadata").decode(errors="ignore")
     except Exception:
         return None
+    if re.search(r"^ota-downgrade=yes$", metadata, re.MULTILINE) and re.search(
+        r"^pre-build=.+", metadata, re.MULTILINE
+    ):
+        return None
     match = re.search(r"^post-timestamp=(\d+)", metadata, re.MULTILINE)
     return int(match.group(1)) if match else None
 
