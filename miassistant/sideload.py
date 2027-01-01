@@ -133,6 +133,8 @@ def start_sideload(transport, file_path, validate):
                         if ack_arg1 != local_id:
                             continue
                         if ack_cmd == ADB_OKAY:
+                            if ack_arg0 != arg0:
+                                fail("Unexpected acknowledgement from the device. Aborting.")
                             break
                         if ack_cmd == ADB_CLSE or len(ack_data) > 8:
                             if ack_data:
@@ -171,6 +173,9 @@ def start_sideload(transport, file_path, validate):
                 if pct != last_pct:
                     last_pct = pct
                     progress("2/2", "Installing", pct)
+
+    if os.environ.get("MIASST_DEBUG"):
+        console.print(f" [dim]USB stats: {transport.get('stats', {})}[/]")
 
     installed = (
         "Installation_complete" in final_message

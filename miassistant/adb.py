@@ -42,13 +42,15 @@ def send_packet(transport, cmd, arg0, arg1, data=b""):
 
 
 def _read_exact(transport, size):
-    data = bytearray()
-    while len(data) < size:
-        part = usb_read(transport, size - len(data))
+    buffer = transport.setdefault("_read_buffer", bytearray())
+    while len(buffer) < size:
+        part = usb_read(transport, size - len(buffer))
         if not part:
             raise DeviceTimeout()
-        data.extend(part)
-    return bytes(data)
+        buffer.extend(part)
+    data = bytes(buffer[:size])
+    del buffer[:size]
+    return data
 
 
 def read_packet(transport):

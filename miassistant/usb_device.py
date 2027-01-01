@@ -199,11 +199,11 @@ def connect_normal():
                 except (NotImplementedError, usb.core.USBError):
                     pass
                 try:
+                    active = dev.get_active_configuration()
+                except usb.core.USBError:
+                    active = None
+                if active is None or active.bConfigurationValue != cfg.bConfigurationValue:
                     dev.set_configuration(cfg.bConfigurationValue)
-                except usb.core.USBError as e:
-                    # Another interface can prevent resetting an already active configuration.
-                    if e.errno != errno.EBUSY or dev.get_active_configuration().bConfigurationValue != cfg.bConfigurationValue:
-                        raise
                 usb.util.claim_interface(dev, intf.bInterfaceNumber)
                 return {
                     "kind": "pyusb",
@@ -340,6 +340,9 @@ def usb_write(transport, data):
             written = n.value
         if written <= 0:
             raise DeviceWriteError("USB write made no progress")
+        if written < len(part):
+            stats = transport.setdefault("stats", {})
+            stats["partial_writes"] = stats.get("partial_writes", 0) + 1
         offset += written
 
     max_packet = transport.get("ep_out_max_packet")
@@ -356,6 +359,8 @@ def usb_read(transport, size):
             if kind == "no_device":
                 raise DeviceDisconnected(str(e))
             if kind == "timeout":
+                stats = transport.setdefault("stats", {})
+                stats["read_timeouts"] = stats.get("read_timeouts", 0) + 1
                 return b""
             raise DeviceIOError(str(e))
     buf = ctypes.create_string_buffer(size)
