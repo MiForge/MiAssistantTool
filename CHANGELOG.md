@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.5
+- Fixed "No ROM can be installed on this device" on older devices that report a short device name such as `toco` instead of `toco_global` (#46)
+- Improved USB handling: avoid resetting an already active USB configuration, keep partial reads across timeouts, and stop with a clear message on an unexpected device acknowledgement (#46)
+
 ## 1.6.4
 - Flashing now checks before transfer whether the ROM is older than the current build and stops with a clear message instead of failing after the transfer with a downgrade error (#45)
 
