@@ -90,6 +90,8 @@ def validate_request(info, pkg=None, auth=None):
         codebase = str(ord(m.group(1)[0]) - ord("M") + 6)
     else:
         codebase = info["codebase"]
+    if m and m.group(1)[3:5] != "CN" and not info["device"].endswith("_global"):
+        info["device"] += "_global"
     if codebase != info["codebase"]:
         warning(
             f"Your device reports Android {info['codebase']}, but it is actually Android {codebase}.\n"
