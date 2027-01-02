@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.6.5
-- Fixed "No ROM can be installed on this device" on older devices that report a short device name such as `toco` instead of `toco_global` (#46)
+- Fixed "No ROM can be installed on this device" on devices that report a short device name (#46)
 - Improved USB handling: avoid resetting an already active USB configuration, keep partial reads across timeouts, and stop with a clear message on an unexpected device acknowledgement (#46)
 
 ## 1.6.4
